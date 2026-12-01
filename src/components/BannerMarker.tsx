@@ -7,6 +7,7 @@ interface BannerMarkerProps {
   banner: Banner;
   lat: number;
   lng: number;
+  colorOverride?: string;
 }
 
 function parseColors(character: string): string[] {
@@ -25,9 +26,12 @@ function pinBackground(colors: string[], direction: string): string {
   return `linear-gradient(${d},${colors[0]} 38%,${colors[1]} 38% 62%,${colors[2]} 62%)`;
 }
 
-export default function BannerMarker({ banner, lat, lng }: BannerMarkerProps) {
+export default function BannerMarker({ banner, lat, lng, colorOverride }: BannerMarkerProps) {
   const colors = useMemo(() => parseColors(banner.character), [banner.character]);
-  const bg = useMemo(() => pinBackground(colors, banner.direction ?? 'horizontal'), [colors, banner.direction]);
+  const bg = useMemo(
+    () => colorOverride ?? pinBackground(colors, banner.direction ?? 'horizontal'),
+    [colorOverride, colors, banner.direction]
+  );
 
   const icon = useMemo(
     () =>

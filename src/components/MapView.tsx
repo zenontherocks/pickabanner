@@ -2,13 +2,15 @@ import { useState } from 'react';
 import { MapContainer, TileLayer, useMapEvents } from 'react-leaflet';
 import type { Banner } from '../lib/types';
 import BannerMarker from './BannerMarker';
+import DemographicsLayer from './DemographicsLayer';
+import { blendColors, worldByIso2, type Selection } from '../lib/demographics';
 
 interface MapViewProps {
   banners: Banner[];
+  demoMode: boolean;
+  demoSelections: Selection[];
 }
 
-// Spread radius in degrees, scales with zoom so pins are always visually separated.
-// At zoom 2 (~world view) = ~3 degrees; at zoom 10 = ~0.01 degrees.
 function spreadRadius(zoom: number) {
   return 3 / Math.pow(2, zoom - 2);
 }
@@ -22,7 +24,6 @@ function spreadBanners(banners: Banner[], zoom: number): { banner: Banner; lat: 
     group.push(b);
     groups.set(key, group);
   }
-
   return banners.map((b) => {
     const key = `${b.lat},${b.lng}`;
     const group = groups.get(key)!;
@@ -37,20 +38,47 @@ function spreadBanners(banners: Banner[], zoom: number): { banner: Banner; lat: 
   });
 }
 
-function Markers({ banners }: { banners: Banner[] }) {
+function Markers({ banners, demoMode, demoSelections }: {
+  banners: Banner[];
+  demoMode: boolean;
+  demoSelections: Selection[];
+}) {
   const [zoom, setZoom] = useState(2);
   useMapEvents({ zoomend: (e) => setZoom(e.target.getZoom()) });
   const spread = spreadBanners(banners, zoom);
+  const activeSelections = demoSelections.filter(s => s.enabled);
+
   return (
     <>
-      {spread.map(({ banner, lat, lng }) => (
-        <BannerMarker key={banner.id} banner={banner} lat={lat} lng={lng} />
-      ))}
+      {spread.map(({ banner, lat, lng }) => {
+        let colorOverride: string | undefined;
+        // In demo mode, recolor country pins (cc-XX) by world demographics
+        if (demoMode && banner.id.startsWith('cc-') && activeSelections.length > 0) {
+          const iso2 = banner.id.slice(3);
+          const data = worldByIso2[iso2];
+          if (data) {
+            const color = blendColors(
+              data as unknown as Record<string, number | null | undefined>,
+              activeSelections
+            );
+            colorOverride = color === '#cccccc' ? undefined : color;
+          }
+        }
+        return (
+          <BannerMarker
+            key={banner.id}
+            banner={banner}
+            lat={lat}
+            lng={lng}
+            colorOverride={colorOverride}
+          />
+        );
+      })}
     </>
   );
 }
 
-export default function MapView({ banners }: MapViewProps) {
+export default function MapView({ banners, demoMode, demoSelections }: MapViewProps) {
   return (
     <div className="absolute inset-0 top-14">
       <MapContainer
@@ -63,7 +91,8 @@ export default function MapView({ banners }: MapViewProps) {
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         />
-        <Markers banners={banners} />
+        {demoMode && <DemographicsLayer selections={demoSelections} />}
+        <Markers banners={banners} demoMode={demoMode} demoSelections={demoSelections} />
       </MapContainer>
     </div>
   );
